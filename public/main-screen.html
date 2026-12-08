@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>자동 과제 평가 서비스 - 메인</title>
   <link rel="stylesheet" href="css/style.css">
+  <script src="js/submission-matrix.js"></script>
 </head>
 
 <body>
@@ -107,7 +108,11 @@
                 <span>가입 학생 및 과제 제출 현황</span>
                 <span id="studentCountBadge" class="tag-badge tag-badge-gray">0</span>
               </div>
-              <div style="display: flex; gap: 0.5rem; align-items: center;">
+              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <button class="btn btn-secondary btn-sm" onclick="scrollToSubmissionMatrix()"
+                  style="font-size: 0.8rem; padding: 0.35rem 0.6rem;" title="과제별 제출 여부 (10/0) 표로 이동">
+                  <span>📋 제출 여부 (10/0)</span>
+                </button>
                 <button class="btn btn-secondary btn-sm" onclick="openStudentListModal()"
                   style="font-size: 0.8rem; padding: 0.35rem 0.6rem;" title="학생 목록 및 비밀번호 확인">
                   <span>👨‍🎓 학생 명단 & 비밀번호</span>
@@ -133,6 +138,44 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <!-- 하단 전체 너비 패널: 강좌별 학생 과제 제출 여부 확인표 (제출: 10 / 미제출: 0) -->
+        <div id="submissionMatrixPanel" class="dashboard-panel" style="margin-top: 1.5rem;">
+          <div class="panel-header" style="flex-wrap: wrap; gap: 0.75rem;">
+            <div class="panel-title">
+              <span>📋</span>
+              <span>과제별 제출 여부 확인표</span>
+              <span id="matrixCountBadge" class="tag-badge tag-badge-primary">0명</span>
+              <span style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 0.25rem;">
+                (제출: <strong style="color: #047857;">10</strong> · 미제출: <strong style="color: #b91c1c;">0</strong>)
+              </span>
+            </div>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <select id="matrixFilterSelect" class="form-control"
+                style="width: auto; font-size: 0.85rem; padding: 0.35rem 0.6rem;"
+                onchange="filterSubmissionMatrix()">
+                <option value="all">전체 학생</option>
+                <option value="missing">미제출 과제 있음</option>
+              </select>
+              <div style="width: 180px;">
+                <input type="text" id="matrixSearchInput" class="form-control" placeholder="학생 이름 / 학번 검색..."
+                  style="font-size: 0.85rem; padding: 0.35rem 0.6rem;" oninput="filterSubmissionMatrix()">
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="downloadSubmissionMatrixCsv()"
+                style="font-size: 0.8rem; padding: 0.35rem 0.7rem;" title="과제별 제출 여부(10/0) CSV 다운로드">
+                <span>📥 CSV 다운로드</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="matrix-table-wrapper">
+            <table class="submission-matrix-table" id="submissionMatrixTable">
+              <thead id="matrixTableHead"></thead>
+              <tbody id="matrixTableBody"></tbody>
+              <tfoot id="matrixTableFoot"></tfoot>
+            </table>
           </div>
         </div>
       </div>
@@ -360,6 +403,7 @@
     let allCourses = [];
     let selectedCourseId = null;
     let currentCourseOverview = null;
+    let currentSubmissionStatusData = null;
     let currentAssignmentsMap = {};
 
     // 1. 인증 확인 및 초기 화면 로드
@@ -501,9 +545,64 @@
         // 4. 가입 학생 및 과제 제출 현황 테이블 렌더링
         renderStudentsTable(students, assignments);
 
+        // 5. 과제별 제출 여부 확인표(10 / 0) 렌더링
+        await loadCourseSubmissionStatus(courseId);
+
       } catch (err) {
         console.error(err);
         alert('강좌 개요 정보를 불러오지 못했습니다.');
+      }
+    }
+
+    // 강좌별 과제 제출 여부 확인표(10점/0점) 조회 및 렌더링
+    async function loadCourseSubmissionStatus(courseId) {
+      const theadEl = document.getElementById('matrixTableHead');
+      const tbodyEl = document.getElementById('matrixTableBody');
+      const tfootEl = document.getElementById('matrixTableFoot');
+      const countBadgeEl = document.getElementById('matrixCountBadge');
+
+      try {
+        currentSubmissionStatusData = await SubmissionMatrix.fetchStatus(courseId);
+        SubmissionMatrix.render(
+          currentSubmissionStatusData,
+          { theadEl, tbodyEl, tfootEl, countBadgeEl },
+          { onSubmittedClick: viewSubmissionDetail }
+        );
+        filterSubmissionMatrix();
+      } catch (err) {
+        console.error(err);
+        currentSubmissionStatusData = null;
+        theadEl.innerHTML = '';
+        if (tfootEl) tfootEl.innerHTML = '';
+        tbodyEl.innerHTML = `
+          <tr>
+            <td style="text-align: center; color: var(--danger); padding: 1.75rem 0;">
+              과제 제출 여부 정보를 불러오지 못했습니다.
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    function filterSubmissionMatrix() {
+      const keyword = document.getElementById('matrixSearchInput').value;
+      const filterMode = document.getElementById('matrixFilterSelect').value;
+      const tbodyEl = document.getElementById('matrixTableBody');
+      SubmissionMatrix.filterRows(tbodyEl, keyword, filterMode);
+    }
+
+    function downloadSubmissionMatrixCsv() {
+      if (!currentSubmissionStatusData) {
+        alert('다운로드할 제출 현황 데이터가 없습니다.');
+        return;
+      }
+      SubmissionMatrix.downloadCsv(currentSubmissionStatusData);
+    }
+
+    function scrollToSubmissionMatrix() {
+      const panel = document.getElementById('submissionMatrixPanel');
+      if (panel) {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
 

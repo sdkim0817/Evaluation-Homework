@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>자동 과제 평가 서비스 - 강좌 상세</title>
   <link rel="stylesheet" href="css/style.css">
+  <script src="js/submission-matrix.js"></script>
 </head>
 
 <body>
@@ -32,10 +33,15 @@
         <h1 id="courseTitle" class="page-title">로딩 중...</h1>
         <p id="courseDesc" style="color: var(--text-muted); margin-top: 0.5rem; white-space: pre-wrap;">로딩 중...</p>
       </div>
-      <!-- 교수용 과제 생성 버튼 -->
-      <button id="btnCreateAssignment" class="btn btn-primary" style="display: none;" onclick="openAssignmentModal()">
-        <span>+ 과제 생성</span>
-      </button>
+      <!-- 교수용 액션 버튼 -->
+      <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+        <button id="btnSubmissionCheck" class="btn btn-secondary" style="display: none;" onclick="openSubmissionStatusModal()">
+          <span>📋 과제별 제출 여부 (10/0)</span>
+        </button>
+        <button id="btnCreateAssignment" class="btn btn-primary" style="display: none;" onclick="openAssignmentModal()">
+          <span>+ 과제 생성</span>
+        </button>
+      </div>
     </div>
 
     <!-- 과제 목록 영역 -->
@@ -148,10 +154,54 @@
     </div>
   </div>
 
+  <!-- 강좌별 학생 과제 제출 여부 확인 모달 (교수용, 10 / 0) -->
+  <div id="submissionStatusModal" class="modal">
+    <div class="modal-content" style="max-width: 1050px; width: 95%;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="lectureMatrixTitle">📋 과제별 제출 여부 확인 (제출: 10 / 미제출: 0)</h3>
+          <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">
+            제출한 과제는 <strong style="color: #047857;">10점</strong>, 미제출 과제는 <strong style="color: #b91c1c;">0점</strong>으로 표기됩니다.
+          </p>
+        </div>
+        <button class="close-btn" onclick="closeSubmissionStatusModal()">&times;</button>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.9rem;">
+        <span id="lectureMatrixBadge" class="tag-badge tag-badge-primary">0명</span>
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+          <select id="lectureMatrixFilter" class="form-control" style="width: auto; font-size: 0.85rem; padding: 0.35rem 0.6rem;" onchange="filterLectureMatrix()">
+            <option value="all">전체 학생</option>
+            <option value="missing">미제출 과제 있음</option>
+          </select>
+          <div style="width: 190px;">
+            <input type="text" id="lectureMatrixSearch" class="form-control" placeholder="학생 이름 / 학번 검색..." style="font-size: 0.85rem; padding: 0.35rem 0.6rem;" oninput="filterLectureMatrix()">
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="downloadLectureMatrixCsv()" style="font-size: 0.8rem; padding: 0.35rem 0.7rem;">
+            <span>📥 CSV 다운로드</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="matrix-table-wrapper" style="max-height: 440px; overflow-y: auto;">
+        <table class="submission-matrix-table">
+          <thead id="lectureMatrixHead"></thead>
+          <tbody id="lectureMatrixBody"></tbody>
+          <tfoot id="lectureMatrixFoot"></tfoot>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+        <button type="button" class="btn btn-secondary" onclick="closeSubmissionStatusModal()">닫기</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let currentUser = null;
     let courseId = null;
     let currentAssignmentsMap = {};
+    let lectureSubmissionStatusData = null;
 
     // URL 파라미터 추출
     function getQueryParam(param) {
@@ -184,6 +234,7 @@
           roleTag.style.backgroundColor = 'var(--primary-light)';
           roleTag.style.color = 'var(--primary)';
           document.getElementById('btnCreateAssignment').style.display = 'inline-flex';
+          document.getElementById('btnSubmissionCheck').style.display = 'inline-flex';
         } else {
           roleTag.textContent = '학생';
           roleTag.style.backgroundColor = 'var(--success-light)';
@@ -749,6 +800,54 @@
           console.warn('Status polling error:', pollErr);
         }
       }, 2000); // 2초 주기로 폴링
+    }
+
+    async function openSubmissionStatusModal() {
+      const modal = document.getElementById('submissionStatusModal');
+      const theadEl = document.getElementById('lectureMatrixHead');
+      const tbodyEl = document.getElementById('lectureMatrixBody');
+      const tfootEl = document.getElementById('lectureMatrixFoot');
+      const countBadgeEl = document.getElementById('lectureMatrixBadge');
+
+      document.getElementById('lectureMatrixSearch').value = '';
+      document.getElementById('lectureMatrixFilter').value = 'all';
+      theadEl.innerHTML = '';
+      if (tfootEl) tfootEl.innerHTML = '';
+      tbodyEl.innerHTML = '<tr><td style="text-align: center; color: var(--text-light); padding: 2rem 0;">제출 여부 정보를 불러오는 중...</td></tr>';
+      modal.classList.add('active');
+
+      try {
+        lectureSubmissionStatusData = await SubmissionMatrix.fetchStatus(courseId);
+        document.getElementById('lectureMatrixTitle').textContent = `📋 [${lectureSubmissionStatusData.course.title}] 과제별 제출 여부 (10 / 0)`;
+        SubmissionMatrix.render(lectureSubmissionStatusData, {
+          theadEl,
+          tbodyEl,
+          tfootEl,
+          countBadgeEl
+        });
+      } catch (err) {
+        console.error(err);
+        tbodyEl.innerHTML = `<tr><td style="text-align: center; color: var(--danger); padding: 2rem 0;">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    function closeSubmissionStatusModal() {
+      document.getElementById('submissionStatusModal').classList.remove('active');
+    }
+
+    function filterLectureMatrix() {
+      const keyword = document.getElementById('lectureMatrixSearch').value;
+      const filterMode = document.getElementById('lectureMatrixFilter').value;
+      const tbodyEl = document.getElementById('lectureMatrixBody');
+      SubmissionMatrix.filterRows(tbodyEl, keyword, filterMode);
+    }
+
+    function downloadLectureMatrixCsv() {
+      if (!lectureSubmissionStatusData) {
+        alert('다운로드할 제출 현황 데이터가 없습니다.');
+        return;
+      }
+      SubmissionMatrix.downloadCsv(lectureSubmissionStatusData);
     }
 
     async function logout() {

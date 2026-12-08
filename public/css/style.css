@@ -704,3 +704,155 @@ tr:last-child td {
   border: 1px solid var(--border-color);
 }
 
+/* === 과제별 제출 여부 매트릭스 (10 / 0) === */
+.matrix-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-secondary);
+}
+
+.submission-matrix-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.86rem;
+}
+
+.submission-matrix-table th,
+.submission-matrix-table td {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.submission-matrix-table th:last-child,
+.submission-matrix-table td:last-child {
+  border-right: none;
+}
+
+.submission-matrix-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.submission-matrix-table thead th {
+  background-color: var(--bg-tertiary);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.submission-matrix-table tbody tr:hover td {
+  background-color: var(--bg-primary);
+}
+
+.matrix-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: var(--bg-secondary);
+}
+
+.matrix-sticky-col-2 {
+  position: sticky;
+  left: 96px;
+  z-index: 2;
+  background-color: var(--bg-secondary);
+  box-shadow: 2px 0 4px rgba(15, 23, 42, 0.04);
+}
+
+.submission-matrix-table thead th.matrix-sticky-col,
+.submission-matrix-table thead th.matrix-sticky-col-2 {
+  background-color: var(--bg-tertiary);
+  z-index: 3;
+  text-align: left;
+}
+
+.submission-matrix-table tfoot td.matrix-sticky-col {
+  background-color: #f8fafc;
+  z-index: 3;
+  box-shadow: 2px 0 4px rgba(15, 23, 42, 0.04);
+}
+
+.matrix-col-id {
+  min-width: 96px;
+  max-width: 96px;
+  width: 96px;
+}
+
+.matrix-col-name {
+  min-width: 96px;
+  width: 96px;
+}
+
+.matrix-col-ass {
+  min-width: 92px;
+  max-width: 130px;
+}
+
+.matrix-ass-num {
+  font-size: 0.75rem;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.matrix-ass-title {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 500;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0.1rem auto 0;
+}
+
+.matrix-col-total {
+  min-width: 120px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sub-score-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 26px;
+  padding: 0 0.45rem;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.sub-score-10 {
+  background-color: var(--success-light);
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.sub-score-0 {
+  background-color: var(--danger-light);
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.sub-score-clickable {
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.sub-score-clickable:hover {
+  transform: scale(1.06);
+  opacity: 0.88;
+}
+
+.matrix-summary-row td {
+  background-color: #f8fafc;
+  border-top: 2px solid var(--border-color);
+  border-bottom: none;
+}
+
+

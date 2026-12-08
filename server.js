@@ -553,6 +553,130 @@ app.get('/api/courses/:courseId/overview', isAuthenticated, isProfessor, (req, r
   });
 });
 
+/**
+ * SQLite 단일 행 조회 Promise 헬퍼
+ */
+function dbGet(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.get(sql, params, (err, row) => {
+      if (err) reject(err);
+      else resolve(row);
+    });
+  });
+}
+
+/**
+ * SQLite 다중 행 조회 Promise 헬퍼
+ */
+function dbAll(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => {
+      if (err) reject(err);
+      else resolve(rows);
+    });
+  });
+}
+
+// 특정 강좌의 학생별·과제별 제출 여부 매트릭스 조회 API (교수 전용, 제출: 10점 / 미제출: 0점)
+app.get('/api/courses/:courseId/submission-status', isAuthenticated, isProfessor, async (req, res) => {
+  const courseId = req.params.courseId;
+
+  try {
+    const course = await dbGet(
+      "SELECT id, title, description FROM courses WHERE id = ?",
+      [courseId]
+    );
+    if (!course) {
+      return res.status(404).json({ error: 'Course not found' });
+    }
+
+    const [assignments, students, submissions] = await Promise.all([
+      dbAll(
+        "SELECT id, title, due_date FROM assignments WHERE course_id = ? ORDER BY id ASC",
+        [courseId]
+      ),
+      dbAll(
+        `SELECT u.username, u.name
+         FROM users u
+         JOIN student_courses sc ON u.username = sc.student_id
+         WHERE u.role = 'student' AND sc.course_id = ?
+         ORDER BY u.name ASC, u.username ASC`,
+        [courseId]
+      ),
+      dbAll(
+        `SELECT s.id as submission_id, s.assignment_id, s.student_id, s.file_name, s.submitted_at
+         FROM submissions s
+         JOIN assignments a ON s.assignment_id = a.id
+         WHERE a.course_id = ?`,
+        [courseId]
+      )
+    ]);
+
+    const submissionMap = new Map();
+    submissions.forEach(sub => {
+      submissionMap.set(`${sub.student_id}_${sub.assignment_id}`, sub);
+    });
+
+    const assignmentStats = assignments.map(ass => {
+      let submittedCount = 0;
+      students.forEach(stu => {
+        if (submissionMap.has(`${stu.username}_${ass.id}`)) {
+          submittedCount++;
+        }
+      });
+      return {
+        id: ass.id,
+        title: ass.title,
+        due_date: ass.due_date,
+        submitted_count: submittedCount,
+        total_students: students.length
+      };
+    });
+
+    const studentRows = students.map(student => {
+      const statuses = {};
+      let submittedCount = 0;
+
+      assignments.forEach(ass => {
+        const sub = submissionMap.get(`${student.username}_${ass.id}`);
+        const isSubmitted = Boolean(sub);
+        if (isSubmitted) submittedCount++;
+
+        statuses[ass.id] = {
+          submitted: isSubmitted,
+          score: isSubmitted ? 10 : 0,
+          submission_id: sub ? sub.submission_id : null,
+          file_name: sub ? sub.file_name : null,
+          submitted_at: sub ? sub.submitted_at : null
+        };
+      });
+
+      return {
+        username: student.username,
+        name: student.name,
+        submitted_count: submittedCount,
+        total_assignments: assignments.length,
+        total_score: submittedCount * 10,
+        max_score: assignments.length * 10,
+        submissions: statuses
+      };
+    });
+
+    res.json({
+      course,
+      assignments: assignmentStats,
+      students: studentRows,
+      summary: {
+        total_students: students.length,
+        total_assignments: assignments.length,
+        max_total_score: assignments.length * 10
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Database error while fetching submission status: ' + err.message });
+  }
+});
+
 // 특정 강좌에 등록된 학생(수강생) 정보 목록 조회 API (교수 전용, 비밀번호 확인 포함)
 app.get('/api/courses/:courseId/students', isAuthenticated, isProfessor, (req, res) => {
   const courseId = req.params.courseId;
